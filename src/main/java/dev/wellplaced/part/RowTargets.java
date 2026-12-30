@@ -70,7 +70,16 @@ public final class RowTargets {
 		}
 
 		int height = PartSlots.IsOpen(PartStorage.MainBlock(level, next)) ? Seat.Find(level, next, placed, hit.getDirection(), false) : 0;
+		Direction.Axis along = hit.getDirection().getAxis();
 		Vec3i shift = new Vec3i(clicked.shift().getX(), height, clicked.shift().getZ());
+		if (along.isHorizontal()) {
+			shift = shift.relative(along, -shift.get(along));
+		}
+
+		if (!RowShape.IsMoved(shift)) {
+			return List.of();
+		}
+
 		Vec3 point = Vec3.atCenterOf(Vec3i.ZERO).add(Vec3.atLowerCornerOf(shift).scale(1.0 / 16.0));
 		return List.of(TargetIn(level, next, point, shift, null));
 	}

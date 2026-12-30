@@ -65,14 +65,14 @@ public final class PartArranger {
 		List<Part> present = WithMain(cell, main);
 		for (Part part : present) {
 			if (IsOnSurface(part, this.m_surface)) {
-				this.m_items.add(new Item(part, part.state(), this.m_surface));
+				this.m_items.add(new Item(part, part.state(), this.m_surface, part.IsTurned()));
 			}
 		}
 
-		this.m_items.add(new Item(null, this.TurnParallel(state), this.m_surface));
 		this.m_fixed = present.stream().filter(part -> !IsOnSurface(part, this.m_surface)).toList();
 		this.m_reserved = this.m_fixed.stream().mapToInt(Part::octants).reduce(target.blocked(), (first, second) -> first | second);
 		this.m_region = target.carrying() & ~this.m_surface.QuadrantsOf(this.m_reserved);
+		this.m_items.add(this.IsAcross(state) ? this.TurnLengthwise(state) : new Item(null, this.TurnParallel(state), this.m_surface, false));
 		this.m_obstacles = Stream.concat(
 			this.m_fixed.stream().map(Part::Bounds),
 			Stream.iterate(0, octant -> octant < Octants.COUNT, octant -> octant + 1).filter(octant -> (target.blocked() & 1 << octant) != 0).map(Octants::Box)
@@ -186,7 +186,8 @@ public final class PartArranger {
 			int octants = this.m_surface.Octants(mask, depth);
 			boolean isInLine = quadrants == 0 || (mask & ~quadrants) == 0;
 			if (isInLine && (octants & occupied) == 0) {
-				Vec3i shift = place.relative(this.m_surface.support().getAxis(), -place.get(this.m_surface.support().getAxis()));
+				int height = place.get(this.m_surface.support().getAxis());
+				Vec3i shift = Math.abs(height) == Seat.HALF ? place : place.relative(this.m_surface.support().getAxis(), -height);
 				Part added = new Part(octants, this.m_surface.support(), shift, state);
 				return Result.Of(cell, main, present, present.stream().map(part -> MoveAside(part, added)).toList(), added);
 			}
@@ -203,6 +204,27 @@ public final class PartArranger {
 
 		this.Distribute(0, 0);
 		return this.m_best == null ? null : this.Finish(cell, main, candidate, this.m_best);
+	}
+
+	/** Whether the block is a lever that would lie across a surface that is only half a block wide, for example the step of a stair. */
+	private boolean IsAcross(BlockState state) {
+		boolean isAlongU = this.m_region == PAIRS[0] || this.m_region == PAIRS[1];
+		boolean isAlongV = this.m_region == PAIRS[2] || this.m_region == PAIRS[3];
+		if (!(state.getBlock() instanceof LeverBlock) || !isAlongU && !isAlongV) {
+			return false;
+		}
+
+		Item item = new Item(null, state, this.m_surface, false);
+		return isAlongU != item.m_sizeU > item.m_sizeV;
+	}
+
+	/** Turns a lever by 90 degrees. The game only knows upright levers on walls, so those are turned by this mod. */
+	private Item TurnLengthwise(BlockState state) {
+		if (this.m_surface.support().getAxis().isHorizontal()) {
+			return new Item(null, state, this.m_surface, true);
+		}
+
+		return new Item(null, state.setValue(LeverBlock.FACING, state.getValue(LeverBlock.FACING).getClockWise()), this.m_surface, false);
 	}
 
 	/** Turns a lever like the one that is already on the surface, so both can stand side by side. */
@@ -406,7 +428,7 @@ public final class PartArranger {
 		for (int index = 0; index < spots.length; index++) {
 			Item item = this.m_items.get(index);
 			int octants = this.m_surface.Octants(this.m_bestQuadrants[index], item.m_depth);
-			arranged.add(new Part(octants, this.m_surface.support(), item.ShiftTo(spots[index]), item.m_state));
+			arranged.add(new Part(octants, this.m_surface.support(), item.ShiftTo(spots[index]), item.m_state, item.m_isTurned ? Part.TURNED : 0));
 		}
 
 		Part added = arranged.getLast();
@@ -460,7 +482,7 @@ public final class PartArranger {
 		}
 
 		Surface surface = Surface.Of(part);
-		Item item = new Item(part, part.state(), surface);
+		Item item = new Item(part, part.state(), surface, part.IsTurned());
 		Part moved = part.WithShift(item.ShiftTo(CenterOf(surface.QuadrantsOf(part.octants()), QUADRANT_CENTER)));
 		return IsNear(part, added, 0.0) || !IsNear(moved, added, GAP) ? moved : part;
 	}
@@ -506,6 +528,7 @@ public final class PartArranger {
 	private static final class Item {
 		private final @Nullable Part m_part;
 		private final BlockState m_state;
+		private final boolean m_isTurned;
 		private final Surface m_surface;
 		private final int m_slots;
 		private final int m_depth;
@@ -516,13 +539,14 @@ public final class PartArranger {
 		private final double m_sizeV;
 
 		/** Creates an item from an existing part, or from a new block if there is no part. */
-		private Item(@Nullable Part part, BlockState state, Surface surface) {
+		private Item(@Nullable Part part, BlockState state, Surface surface, boolean isTurned) {
 			this.m_part = part;
 			this.m_state = state;
+			this.m_isTurned = isTurned;
 			this.m_surface = surface;
 			this.m_slots = SmallBlocks.Slots(state) == 2 ? 2 : 1;
 			this.m_depth = SmallBlocks.Depth(state, surface.support());
-			this.m_bounds = SmallBlocks.Outline(state).bounds();
+			this.m_bounds = SmallBlocks.Outline(state, isTurned).bounds();
 			Direction.Axis u = surface.UAxis();
 			Direction.Axis v = surface.VAxis();
 			this.m_center = new Spot((this.m_bounds.min(u) + this.m_bounds.max(u)) * MIDDLE, (this.m_bounds.min(v) + this.m_bounds.max(v)) * MIDDLE);

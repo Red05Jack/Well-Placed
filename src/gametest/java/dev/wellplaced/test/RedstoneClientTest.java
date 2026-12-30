@@ -30,11 +30,14 @@ public class RedstoneClientTest implements FabricClientGameTest {
 			server.runCommand("tp @a 3.5 -54 8.5 180 25");
 			BuildSlabs(server);
 			BuildStairs(server);
+			BuildUprightSlabs(server);
 			ClientSteps.View(context, server, connection, "redstone-1-slabs", "2.5 -57.5 5 180 30");
 			ClientSteps.View(context, server, connection, "redstone-2-slabs-side", "-2.5 -58 3 -130 30");
 			ClientSteps.View(context, server, connection, "redstone-3-stairs", "3 -56 14.5 180 30");
 			ClientSteps.View(context, server, connection, "redstone-4-stairs-side", "-1.5 -57 13 -130 30");
 			ClientSteps.View(context, server, connection, "redstone-5-stairs-behind", "10 -56 13 135 30");
+			ClientSteps.View(context, server, connection, "redstone-6-upright", "3 -57 22.5 180 35");
+			ClientSteps.View(context, server, connection, "redstone-7-upright-side", "-1.5 -57 21 -130 35");
 		}
 	}
 
@@ -54,6 +57,21 @@ public class RedstoneClientTest implements FabricClientGameTest {
 		ClientSteps.PlaceOnServer(server, "redstone", new BlockPos(5, FLOOR - 1, 0), Direction.UP);
 		ClientSteps.PlaceOnServer(server, "redstone", new BlockPos(1, FLOOR - 1, 1), Direction.UP);
 		server.runCommand("setblock -1 -60 0 redstone_block");
+	}
+
+	/** Dust that crosses upright slabs lengthwise, and one that only touches the ground on one side. */
+	private static void BuildUprightSlabs(TestServerContext server) {
+		server.runCommand("setblock -1 -60 18 redstone_block");
+		String[] facings = {"north", "north", "south", "west"};
+		for (int index = 0; index < facings.length; index++) {
+			int x = index < 2 ? 1 + index : 2 * index;
+			server.runCommand("setblock " + x + " -60 18 wellplaced:minecraft/oak_vertical_slab[facing=" + facings[index] + "]");
+			ClientSteps.PlaceOnServer(server, "redstone", new BlockPos(x, FLOOR, 18), Direction.UP);
+		}
+
+		for (int x : new int[] {0, 3, 5, 7}) {
+			ClientSteps.PlaceOnServer(server, "redstone", new BlockPos(x, FLOOR - 1, 18), Direction.UP);
+		}
 	}
 
 	/** A staircase, a single stair with dust on all sides, and both corner shapes. */

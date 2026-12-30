@@ -11,6 +11,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.RedstoneWireBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.RedstoneSide;
+import net.minecraft.world.phys.Vec3;
 
 /** Draws redstone dust that follows slabs and stairs, with the original model cut into pieces. */
 final class WireDrawing {
@@ -28,7 +29,9 @@ final class WireDrawing {
 			Draw(canvas, flat, quad -> Raise(quad, floor[0]));
 		} else {
 			for (int quadrant = 0; quadrant < floor.length; quadrant++) {
-				DrawQuadrant(canvas, flat, quadrant, floor[quadrant]);
+				if (floor[quadrant] != WireSteps.NOTHING) {
+					DrawQuadrant(canvas, flat, quadrant, floor[quadrant], WireSteps.OffsetTo(WireSteps.SideOf(level, canvas.pos())));
+				}
 			}
 
 			DrawEdges(canvas, state, floor);
@@ -37,17 +40,19 @@ final class WireDrawing {
 		for (Direction direction : Direction.Plane.HORIZONTAL) {
 			int[] quadrants = WireSteps.QuadrantsAt(direction);
 			int[] climbs = WireSteps.ClimbsAt(level, canvas.pos(), state, direction);
+			Vec3 offset = WireSteps.OffsetTo(WireSteps.SideOfClimb(level, canvas.pos(), state, direction));
 			for (int half = 0; half < climbs.length; half++) {
-				DrawStrip(canvas, Climbing(state, direction), direction, new Strip(half, floor[quadrants[half]], climbs[half], 0.0F));
+				DrawStrip(canvas, Climbing(state, direction), direction, new Strip(half, floor[quadrants[half]], climbs[half], 0.0F, offset));
 			}
 		}
 	}
 
-	/** Draws one quarter of the dust at its height. */
-	private static void DrawQuadrant(Canvas canvas, BlockState flat, int quadrant, int height) {
+	/** Draws one quarter of the dust at its height. The offset moves the whole dust to the side first. */
+	private static void DrawQuadrant(Canvas canvas, BlockState flat, int quadrant, int height, Vec3 offset) {
 		boolean isLowerX = (quadrant & 1) == 0;
 		boolean isLowerZ = (quadrant & 2) == 0;
-		Draw(canvas, flat, quad -> QuadClipper.Keep(quad, Direction.Axis.X, MIDDLE, isLowerX)
+		Draw(canvas, flat, quad -> Shift(quad, offset)
+			&& QuadClipper.Keep(quad, Direction.Axis.X, MIDDLE, isLowerX)
 			&& QuadClipper.Keep(quad, Direction.Axis.Z, MIDDLE, isLowerZ)
 			&& Raise(quad, height));
 	}
@@ -58,7 +63,9 @@ final class WireDrawing {
 			int[] higher = WireSteps.QuadrantsAt(direction);
 			int[] lower = WireSteps.QuadrantsAt(direction.getOpposite());
 			for (int half = 0; half < higher.length; half++) {
-				DrawStrip(canvas, Climbing(state, direction), direction, new Strip(half, floor[lower[half]], floor[higher[half]], MIDDLE));
+				if (floor[lower[half]] != WireSteps.NOTHING) {
+					DrawStrip(canvas, Climbing(state, direction), direction, new Strip(half, floor[lower[half]], floor[higher[half]], MIDDLE, Vec3.ZERO));
+				}
 			}
 		}
 	}
@@ -80,10 +87,22 @@ final class WireDrawing {
 			float height = Math.min(BLOCK, strip.top() - bottom) / BLOCK;
 			Direction.Axis across = direction.getAxis() == Direction.Axis.X ? Direction.Axis.Z : Direction.Axis.X;
 			Draw(canvas, climbing, quad -> !QuadClipper.IsFlat(quad, Direction.Axis.Y)
+				&& Shift(quad, strip.offset())
 				&& QuadClipper.Keep(quad, across, MIDDLE, strip.half() == 0)
 				&& QuadClipper.Keep(quad, Direction.Axis.Y, height, true)
 				&& Raise(quad.translate(-direction.getStepX() * strip.distance(), 0.0F, -direction.getStepZ() * strip.distance()), start));
 		}
+	}
+
+	/** Moves a face to the side and cuts off what leaves the block space. */
+	private static boolean Shift(MutableQuadView quad, Vec3 offset) {
+		if (offset.equals(Vec3.ZERO)) {
+			return true;
+		}
+
+		quad.translate((float) offset.x(), 0.0F, (float) offset.z());
+		Direction.Axis axis = offset.x() == 0.0 ? Direction.Axis.Z : Direction.Axis.X;
+		return QuadClipper.Keep(quad, axis, 0.0F, false) && QuadClipper.Keep(quad, axis, 1.0F, true);
 	}
 
 	/** Moves a face up. The height is a part of a block. */
@@ -111,7 +130,8 @@ final class WireDrawing {
 	 * @param bottom the lower end in sixteenths of a block
 	 * @param top the upper end in sixteenths of a block
 	 * @param distance the distance from the border in blocks
+	 * @param offset the distance along the border
 	 */
-	private record Strip(int half, float bottom, float top, float distance) {
+	private record Strip(int half, float bottom, float top, float distance, Vec3 offset) {
 	}
 }

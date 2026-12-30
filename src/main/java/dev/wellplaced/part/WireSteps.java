@@ -1,5 +1,6 @@
 package dev.wellplaced.part;
 
+import dev.wellplaced.slab.VerticalSlabBlock;
 import java.util.Arrays;
 import java.util.function.ToIntBiFunction;
 import net.minecraft.core.BlockPos;
@@ -17,6 +18,8 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.shapes.BooleanOp;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraft.world.phys.Vec3;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Redstone dust on slabs and stairs. Dust that lies half a block higher or lower is connected in both directions, unlike dust on upper
@@ -24,7 +27,9 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  */
 public final class WireSteps {
 	private static final int BLOCK = 16;
-	private static final int NOTHING = Integer.MIN_VALUE;
+	/** The height where there is no dust. */
+	public static final int NOTHING = Integer.MIN_VALUE;
+	private static final double QUARTER = 0.25;
 	private static final int DUST_START = 3;
 	private static final int DUST_END = 13;
 
@@ -36,6 +41,24 @@ public final class WireSteps {
 		return state.getBlock() instanceof StairBlock && state.getValue(StairBlock.HALF) == Half.BOTTOM;
 	}
 
+	/** Whether dust can lie on the state, although it has no full surface. */
+	public static boolean CarriesDust(BlockState state) {
+		return IsStair(state) || state.getBlock() instanceof VerticalSlabBlock;
+	}
+
+	/** Returns the side to which the dust moves, because there is only half of an upright slab below it, or null. */
+	public static @Nullable Direction SideOf(Level level, BlockPos pos) {
+		BlockState below = PartStorage.MainBlock(level, pos.below());
+		boolean isHalf = below.getBlock() instanceof VerticalSlabBlock && FilledTop(level, pos.below(), below) != Surface.ALL_QUADRANTS;
+		return isHalf ? below.getValue(VerticalSlabBlock.FACING) : null;
+	}
+
+	/** Returns the quadrants of the top that the block and other slabs in its space fill. */
+	private static int FilledTop(Level level, BlockPos pos, BlockState state) {
+		int filled = Octants.Filled(SmallBlocks.Outline(state)) | Octants.Filled(PartStorage.Cell(level, pos).Outline());
+		return new Surface(Direction.UP, 0).QuadrantsOf(filled);
+	}
+
 	/** Whether the dust is connected to dust on a slab or stair next to it, although it is one block space higher. */
 	public static boolean LeadsUp(Level level, BlockPos pos, Direction direction) {
 		BlockPos step = pos.relative(direction);
@@ -45,7 +68,8 @@ public final class WireSteps {
 		}
 
 		BlockPos above = pos.above();
-		boolean isOnStep = IsStair(level.getBlockState(step)) || HeightOf(level, next) == -Seat.HALF;
+		boolean isUpright = level.getBlockState(step).getBlock() instanceof VerticalSlabBlock && SideOf(level, next) != direction;
+		boolean isOnStep = IsStair(level.getBlockState(step)) || isUpright || HeightOf(level, next) == -Seat.HALF;
 		return isOnStep && !level.getBlockState(above).isRedstoneConductor(level, above);
 	}
 
@@ -62,7 +86,10 @@ public final class WireSteps {
 		return strongest;
 	}
 
-	/** Returns the height of the floor in each quadrant. Bit 0 of the index is the positive half of the x axis, and bit 1 of the z axis. */
+	/**
+	 * Returns the height of the floor in each quadrant, or NOTHING where there is none. Bit 0 of the index is the positive half of the x axis,
+	 * and bit 1 of the z axis.
+	 */
 	public static int[] Floor(Level level, BlockPos pos) {
 		int height = HeightOf(level, pos);
 		int[] floor = {height, height, height, height};
@@ -72,6 +99,13 @@ public final class WireSteps {
 			Surface top = new Surface(Direction.UP, 0);
 			for (int quadrant = 0; quadrant < Surface.QUADRANTS; quadrant++) {
 				floor[quadrant] -= (filled & 1 << top.Octant(quadrant, 0)) == 0 ? Seat.HALF : 0;
+			}
+		}
+
+		if (below.getBlock() instanceof VerticalSlabBlock) {
+			int filled = FilledTop(level, pos.below(), below);
+			for (int quadrant = 0; quadrant < Surface.QUADRANTS; quadrant++) {
+				floor[quadrant] = (filled & 1 << quadrant) == 0 ? NOTHING : height;
 			}
 		}
 
@@ -94,11 +128,11 @@ public final class WireSteps {
 		int[] climbs = new int[own.length];
 		for (int half = 0; half < own.length; half++) {
 			int target = switch (state.getValue(RedstoneWireBlock.PROPERTY_BY_DIRECTION.get(direction))) {
-				case UP -> IsDust(level, next.above()) ? BLOCK + Floor(level, next.above())[opposite[half]] : BLOCK;
+				case UP -> IsDust(level, next.above()) ? BLOCK + Math.max(Floor(level, next.above())[opposite[half]], -BLOCK) : BLOCK;
 				case SIDE -> HeightBeside(level, next, opposite[half]);
 				case NONE -> NOTHING;
 			};
-			climbs[half] = Math.max(target, floor[own[half]]);
+			climbs[half] = floor[own[half]] == NOTHING ? NOTHING : Math.max(target, floor[own[half]]);
 		}
 
 		return climbs;
@@ -128,12 +162,16 @@ public final class WireSteps {
 
 	/** Returns the hitbox of the dust, which follows all steps. */
 	public static VoxelShape Outline(Level level, BlockPos pos, BlockState state) {
-		VoxelShape flat = SmallBlocks.Outline(Flatten(state));
+		VoxelShape flat = SmallBlocks.Outline(Flatten(state)).move(OffsetTo(SideOf(level, pos)));
 		int[] floor = Floor(level, pos);
 		VoxelShape outline = Shapes.empty();
 		for (int quadrant = 0; quadrant < Surface.QUADRANTS; quadrant++) {
 			double x = (quadrant & 1) * 0.5;
 			double z = (quadrant >> 1) * 0.5;
+			if (floor[quadrant] == NOTHING) {
+				continue;
+			}
+
 			VoxelShape piece = Shapes.join(flat, Shapes.box(x, 0.0, z, x + 0.5, 1.0, z + 0.5), BooleanOp.AND);
 			outline = Shapes.or(outline, piece.move(0.0, (double) floor[quadrant] / BLOCK, 0.0));
 		}
@@ -143,7 +181,7 @@ public final class WireSteps {
 			int[] climbs = ClimbsAt(level, pos, state, direction);
 			for (int half = 0; half < climbs.length; half++) {
 				if (climbs[half] > floor[quadrants[half]]) {
-					outline = Shapes.or(outline, ClimbShape(direction, half, floor[quadrants[half]], climbs[half]));
+					outline = Shapes.or(outline, ClimbShape(direction, half, floor[quadrants[half]], climbs[half], SideOfClimb(level, pos, state, direction)));
 				}
 			}
 		}
@@ -151,10 +189,24 @@ public final class WireSteps {
 		return outline;
 	}
 
+	/** Returns the distance that dust on half of a block moves to the side, so its middle lies in the middle of the half. */
+	public static Vec3 OffsetTo(@Nullable Direction side) {
+		return side == null ? Vec3.ZERO : side.getUnitVec3().scale(QUARTER);
+	}
+
+	/** Returns the side to which the vertical strip at the border moves, or null. It has to meet the dust above it. */
+	public static @Nullable Direction SideOfClimb(Level level, BlockPos pos, BlockState state, Direction direction) {
+		boolean isUp = state.getValue(RedstoneWireBlock.PROPERTY_BY_DIRECTION.get(direction)) == RedstoneSide.UP;
+		BlockPos above = pos.relative(direction).above();
+		Direction side = isUp && IsDust(level, above) ? SideOf(level, above) : SideOf(level, pos);
+		return side == null || side.getAxis() == direction.getAxis() ? null : side;
+	}
+
 	/** Returns one half of a vertical strip of dust at the border. */
-	private static VoxelShape ClimbShape(Direction direction, int half, int bottom, int top) {
-		double start = half == 0 ? DUST_START : BLOCK / 2.0;
-		double end = half == 0 ? BLOCK / 2.0 : DUST_END;
+	private static VoxelShape ClimbShape(Direction direction, int half, int bottom, int top, @Nullable Direction side) {
+		double offset = side == null ? 0.0 : side.getAxisDirection().getStep() * QUARTER * BLOCK;
+		double start = Math.max(half == 0 ? 0.0 : BLOCK / 2.0, DUST_START + offset);
+		double end = Math.min(half == 0 ? BLOCK / 2.0 : BLOCK, DUST_END + offset);
 		return switch (direction) {
 			case NORTH -> Block.box(start, bottom, 0.0, end, top, 1.0);
 			case SOUTH -> Block.box(start, bottom, BLOCK - 1.0, end, top, BLOCK);

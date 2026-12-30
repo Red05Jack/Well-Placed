@@ -14,12 +14,14 @@ The server and every player need the mod. It requires Fabric API. Mod Menu is op
   it is small, so this also works for other mods.
 - Levers, wall torches, fences, walls, panes, bars, and gates need two of the four places.
 - They are arranged naturally, like sea pickles, with at least one pixel between them if there is enough space. The point you click decides the
-  direction. Two levers always stand side by side.
+  direction. Two levers always stand side by side, and on a step or half of a side they lie lengthwise.
 - Every block keeps its own hitbox and its own behavior: light, redstone, growing, oxidizing, drops.
-- Blocks on top of a small block stand exactly above it.
+- Blocks on top of a small block stand exactly above it, also on slabs and stairs: chains, end rods, lanterns, fences, and full blocks.
 
 **Fences, walls, panes, bars, and gates**
-- Two rows fit into one block space, also around corners.
+- Two rows fit into one block space, never more. They have fixed places in the middle of each half. Only corners where both rows run around side
+  by side use diagonal places.
+- A fence always counts as the main block, no matter what was there first. Shaders therefore treat it as a fence, not as the flower next to it.
 - A fence moves aside when a small block is placed next to it. Corners of panes and fences stay clean, no matter what was there first.
 
 **Slabs and stairs**
@@ -29,6 +31,7 @@ The server and every player need the mod. It requires Fabric API. Mod Menu is op
 - Rails, minecarts, item frames, paintings, snow, arrows, and leashes use the real height. Pistons move the height and all small blocks along.
 - A water bucket on an upper slab pours the water on top of it. While sneaking, the water goes into the slab.
 - Redstone dust connects over half steps in both directions. Upper slabs only lead up, as in the normal game.
+  On an upright slab, the dust lies on its narrow top. It leads both ways where the slab touches the next block, and only up on the open side.
 
 **Upright and mixed slabs**
 - Every slab can stand upright, without extra items or recipes.
@@ -61,7 +64,7 @@ or with game rules, which are written into the file:
 | `wellplaced:slab_seating` | blocks sit on slabs without a gap |
 | `wellplaced:stair_seating` | blocks sit on stairs without a gap |
 | `wellplaced:slab_stacking` | full blocks and slabs on slabs |
-| `wellplaced:mixed_slabs` | two different slabs per block space |
+| `wellplaced:mixed_slabs` | two different slabs per block space, lying or upright; if it is off, lying slabs also do not stack without a gap |
 | `wellplaced:vertical_slabs` | upright slabs |
 | `wellplaced:half_step_redstone` | redstone dust over half steps |
 | `wellplaced:water_above_slabs` | water on top of upper slabs |
@@ -121,12 +124,14 @@ Server und alle Spieler brauchen die Mod, dazu Fabric API. Mod Menu ist optional
   ein Block klein ist, deshalb geht das auch mit anderen Mods.
 - Hebel, Wandfackeln, Zäune, Mauern, Scheiben, Gitter und Zauntore brauchen zwei der vier Plätze.
 - Sie stehen natürlich verteilt wie Seegurken, mit mindestens einem Pixel Abstand, wenn der Platz reicht. Die angeklickte Stelle bestimmt die
-  Richtung. Zwei Hebel stehen immer nebeneinander.
+  Richtung. Zwei Hebel stehen immer nebeneinander, und auf einem Absatz oder einer halben Seite liegen sie der Länge nach.
 - Jeder Block behält seine Hitbox und sein Verhalten: Licht, Redstone, Wachsen, Oxidieren, Beute.
-- Blöcke auf einem kleinen Block stehen genau darüber.
+- Blöcke auf einem kleinen Block stehen genau darüber, auch auf Stufen und Treppen: Ketten, Endstäbe, Laternen, Zäune und volle Blöcke.
 
 **Zäune, Mauern, Scheiben, Gitter und Tore**
-- Zwei Reihen passen in einen Blockplatz, auch um Ecken.
+- Zwei Reihen passen in einen Blockplatz, nie mehr. Sie haben feste Plätze in der Mitte jeder Hälfte. Nur Ecken, um die beide Reihen nebeneinander
+  herumlaufen, nutzen schräge Plätze.
+- Ein Zaun ist immer der Hauptblock, egal was zuerst stand. Shader behandeln ihn deshalb als Zaun und nicht wie die Blume daneben.
 - Ein Zaun rückt zur Seite, wenn daneben ein kleiner Block gesetzt wird. Ecken von Scheiben und Zäunen bleiben sauber, egal was zuerst stand.
 
 **Stufen und Treppen**
@@ -136,6 +141,8 @@ Server und alle Spieler brauchen die Mod, dazu Fabric API. Mod Menu ist optional
 - Schienen, Loren, Rahmen, Gemälde, Schnee, Pfeile und Leinen beachten die echte Höhe. Kolben nehmen die Höhe und alle kleinen Blöcke mit.
 - Ein Wassereimer auf einer oberen Stufe gießt das Wasser darüber. Beim Schleichen kommt es in die Stufe.
 - Redstone-Staub verbindet sich über halbe Stufen in beide Richtungen. Obere Stufen leiten wie im normalen Spiel nur hinauf.
+  Auf einer senkrechten Stufe liegt der Staub auf der schmalen Oberseite. Wo sie den nächsten Block berührt, leitet er in beide Richtungen, an der
+  offenen Seite nur hinauf.
 
 **Senkrechte und gemischte Stufen**
 - Jede Stufe kann senkrecht stehen, ohne eigene Items oder Rezepte.
@@ -168,7 +175,7 @@ neu) oder über Spielregeln, die in die Datei geschrieben werden:
 | `wellplaced:slab_seating` | Blöcke sitzen ohne Lücke auf Stufen |
 | `wellplaced:stair_seating` | Blöcke sitzen ohne Lücke auf Treppen |
 | `wellplaced:slab_stacking` | volle Blöcke und Stufen auf Stufen |
-| `wellplaced:mixed_slabs` | zwei verschiedene Stufen pro Blockplatz |
+| `wellplaced:mixed_slabs` | zwei verschiedene Stufen pro Blockplatz, liegend oder senkrecht; ist sie aus, stapeln sich auch liegende nicht mehr ohne Lücke |
 | `wellplaced:vertical_slabs` | senkrechte Stufen |
 | `wellplaced:half_step_redstone` | Redstone-Staub über halbe Stufen |
 | `wellplaced:water_above_slabs` | Wasser oben auf oberen Stufen |

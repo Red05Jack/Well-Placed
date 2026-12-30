@@ -13,8 +13,11 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.SupportType;
+import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -23,19 +26,25 @@ import org.jspecify.annotations.Nullable;
  *
  * @param pos the block space of the block
  * @param block the placed block
- * @param height the distance from the normal height in sixteenths of a block
+ * @param shift the distance from the normal place in sixteenths of a block
+ * @param support the direction to the block that carries it
  */
-public record Seat(Thread thread, BlockPos pos, Block block, int height) {
+public record Seat(Thread thread, BlockPos pos, Block block, Vec3i shift, Direction support) {
 	/** The height of a slab in sixteenths of a block. */
 	public static final int HALF = 8;
 
 	private static final double TOLERANCE = 1.0E-6;
 
-	/** Runs the action while blocks are placed at the height. */
+	/** Runs the action while blocks are placed at the height, which leads to the slab that carries or holds them. */
 	public static <T> T Use(Level level, BlockPos pos, Block block, int height, Supplier<T> action) {
+		return Use(level, pos, block, new Vec3i(0, height, 0), height < 0 ? Direction.DOWN : Direction.UP, action);
+	}
+
+	/** Runs the action while blocks are placed away from their normal place. */
+	public static <T> T Use(Level level, BlockPos pos, Block block, Vec3i shift, Direction support, Supplier<T> action) {
 		FocusHolder holder = (FocusHolder) level;
 		Seat previous = holder.wellplaced$seat();
-		holder.wellplaced$setSeat(new Seat(Thread.currentThread(), pos.immutable(), block, height));
+		holder.wellplaced$setSeat(new Seat(Thread.currentThread(), pos.immutable(), block, shift, support));
 		try {
 			return action.get();
 		} finally {
@@ -52,7 +61,7 @@ public record Seat(Thread thread, BlockPos pos, Block block, int height) {
 	/** Returns the place of the state if it is about to be placed with this seat, or null. */
 	public @Nullable Part PlaceOf(BlockPos other, BlockState state) {
 		boolean isSeated = !state.isAir() && (other.equals(this.pos) || state.is(this.block));
-		return isSeated ? new Part(0, this.height < 0 ? Direction.DOWN : Direction.UP, new Vec3i(0, this.height, 0), state) : null;
+		return isSeated ? new Part(0, this.support, this.shift, state) : null;
 	}
 
 	/**
@@ -67,8 +76,13 @@ public record Seat(Thread thread, BlockPos pos, Block block, int height) {
 		if (outline.isEmpty()
 			|| !rules.IsEnabled(isStacked ? Feature.SLAB_STACKING : Feature.SLAB_SEATING)
 			|| rules.blocked().Matches(state)
-			|| rules.blocked().Matches(PartStorage.MainBlock(level, pos.below()))) {
+			|| rules.blocked().Matches(PartStorage.MainBlock(level, pos.below()))
+			|| IsForbiddenMix(level, pos, state, face)) {
 			return 0;
+		}
+
+		if (face.getAxis().isVertical() && IsOnLowered(level, pos, face)) {
+			return -face.getStepY() * HALF;
 		}
 
 		if (face == Direction.DOWN && outline.max(Direction.Axis.Y) >= 1.0 - TOLERANCE && IsHalfFree(level, pos, Direction.UP, true)) {
@@ -82,6 +96,44 @@ public record Seat(Thread thread, BlockPos pos, Block block, int height) {
 		}
 
 		return face == Direction.UP ? 0 : NextTo(level, pos, face);
+	}
+
+	/** Whether the block goes on one that ends in the middle of its block space, for example on a fence that stands on a slab. */
+	private static boolean IsOnLowered(Level level, BlockPos pos, Direction face) {
+		BlockPos clicked = pos.relative(face.getOpposite());
+		Part moved = PartStorage.PlacedMain(level, clicked, PartStorage.MainBlock(level, clicked));
+		return moved != null
+			&& !SmallBlocks.CanShare(moved.state())
+			&& moved.shift().getY() == -face.getStepY() * HALF
+			&& moved.EndsAt(face)
+			&& IsHalfFree(level, pos, face.getOpposite(), false);
+	}
+
+	/** Two slabs without a gap look like a mixed block, so the rule for mixed blocks also applies to them. */
+	private static boolean IsForbiddenMix(Level level, BlockPos pos, BlockState state, Direction face) {
+		return state.getBlock() instanceof SlabBlock
+			&& face.getAxis().isVertical()
+			&& PartSlots.IsLyingHalf(PartStorage.MainBlock(level, pos.relative(face.getOpposite())))
+			&& !Rules.Of(level).IsEnabled(Feature.MIXED_SLABS);
+	}
+
+	/**
+	 * Returns the shift of a large block on the end of a small one that reaches out of its block space, for example of a chain on a slab. A
+	 * fence stays in line with it if it is in the middle of a half. The shift is zero if no such end was clicked.
+	 */
+	public static Vec3i OnItem(Level level, BlockPos pos, Block block, Direction face, Vec3 click) {
+		int height = face.getStepY() * HALF;
+		boolean isInMiddle = Math.abs(click.y() - pos.getY() - 0.5) < TOLERANCE;
+		if (height == 0 || !isInMiddle || !Rules.Of(level).IsEnabled(Feature.SLAB_SEATING) || !IsHalfFree(level, pos, face, false)) {
+			return Vec3i.ZERO;
+		}
+
+		return PartStorage.Items(level, pos.relative(face.getOpposite())).stream()
+			.filter(item -> item.shift().getY() == height && item.EndsAt(face))
+			.filter(item -> item.state().isFaceSturdy(EmptyBlockGetter.INSTANCE, BlockPos.ZERO, face, SupportType.CENTER))
+			.findFirst()
+			.map(item -> SmallBlocks.IsRow(block) && RowShape.IsInHalf(item.shift()) ? item.shift() : new Vec3i(0, height, 0))
+			.orElse(Vec3i.ZERO);
 	}
 
 	/** Whether the block cannot stay in the air, for example a rail or a carpet. */

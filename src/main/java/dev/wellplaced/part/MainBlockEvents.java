@@ -1,5 +1,8 @@
 package dev.wellplaced.part;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.function.Supplier;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -48,7 +51,7 @@ public final class MainBlockEvents {
 		if (IsVacant(main)) {
 			// Water that flows in washes everything away, but water that remains of a removed block does not.
 			boolean isRemoved = main.isAir() || oldMain.getFluidState().getType() == main.getFluidState().getType();
-			remaining = cell.Filter(part -> isRemoved && Surface.Of(part).layer() == 0);
+			remaining = cell.Filter(part -> isRemoved && Stacks.IsAtBorder(level, pos, part));
 		} else {
 			remaining = cell.Filter(part -> PartSlots.CanKeep(level, pos, main, part));
 			remaining = remaining.WithMain(PlaceAfter(cell.Main(), oldMain, main));
@@ -78,6 +81,7 @@ public final class MainBlockEvents {
 		boolean isTransformed = place.state().is(oldMain.getBlock())
 			&& !IsVacant(main)
 			&& !main.is(Blocks.MOVING_PISTON)
+			&& SmallBlocks.IsRow(main.getBlock()) == SmallBlocks.IsRow(oldMain.getBlock())
 			&& SmallBlocks.CanShare(main) == SmallBlocks.CanShare(oldMain);
 		return isTransformed ? place.WithState(main) : null;
 	}
@@ -119,7 +123,7 @@ public final class MainBlockEvents {
 	private static void TellDistantNeighbors(ServerLevel level, BlockPos pos, @Nullable Part place) {
 		boolean isGone = place != null && !PartStorage.MainBlock(level, pos).is(place.state().getBlock());
 		if (isGone && Math.abs(place.shift().getY()) == Seat.HALF) {
-			BlockPos reached = pos.relative(place.support());
+			BlockPos reached = place.shift().getY() < 0 ? pos.below() : pos.above();
 			PartStorage.MainBlock(level, reached).updateNeighbourShapes(level, reached, Block.UPDATE_CLIENTS);
 		}
 	}
@@ -164,13 +168,34 @@ public final class MainBlockEvents {
 			return;
 		}
 
-		Part first = cell.Parts().getFirst();
+		Part first = Collections.max(cell.Parts(), Comparator.comparingInt(part -> SmallBlocks.Priority(part.state())));
 		boolean isNormal = first.shift().equals(Vec3i.ZERO) && !SmallBlocks.CanShare(first.state());
 		PartStorage.SetCell(level, pos, cell.Filter(part -> part != first).WithMain(isNormal ? null : first));
 		PartFocus.Suspend(level, () -> level.setBlock(pos, first.state(), PROMOTION_FLAGS));
 		if (level instanceof ServerLevel serverLevel) {
 			Rows.RefreshAround(serverLevel, pos);
 		}
+	}
+
+	/** Lets the most important block of a shared space be the main block. Nothing moves, so the neighbors do not have to know. */
+	static void SortByPriority(ServerLevel level, BlockPos pos) {
+		PartCell cell = PartStorage.Cell(level, pos);
+		Part main = PartStorage.MainPart(level, pos, cell);
+		if (main == null || main.octants() == 0 || cell.Parts().isEmpty()) {
+			return;
+		}
+
+		Part first = Collections.max(cell.Parts(), Comparator.comparingInt(part -> SmallBlocks.Priority(part.state())));
+		if (SmallBlocks.Priority(first.state()) <= SmallBlocks.Priority(main.state())) {
+			return;
+		}
+
+		List<Part> others = new ArrayList<>(cell.Parts());
+		others.remove(first);
+		others.add(main);
+		PartStorage.SetCell(level, pos, cell.WithParts(others).WithMain(first));
+		PartFocus.Suspend(level, () -> level.setBlock(pos, first.state(), PROMOTION_FLAGS));
+		Rows.RefreshAround(level, pos);
 	}
 
 	/** Drops all parts, for example because a piston crushes the block space. */

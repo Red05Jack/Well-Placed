@@ -159,6 +159,32 @@ public class RuleGameTest {
 	}
 
 	@GameTest(environment = "wellplaced-test:rules")
+	public void mixedSlabsRuleAlsoCountsForLyingSlabs(GameTestHelper helper) {
+		SharedSpace space = new SharedSpace(helper);
+		Vec3 top = new Vec3(0.5, 0.5, 0.5);
+		for (boolean isSneaking : new boolean[] {false, true}) {
+			space.Player().setShiftKeyDown(isSneaking);
+			for (boolean isEnabled : new boolean[] {true, false}) {
+				space.Clear(STAIR);
+				space.Clear(STAIR.above());
+				helper.setBlock(STAIR, Blocks.STONE_SLAB);
+				space.Hold(Items.OAK_SLAB, 1);
+				try {
+					SetRule(helper, Feature.MIXED_SLABS, isEnabled);
+					space.ClickAt(STAIR, Direction.UP, top);
+				} finally {
+					SetRule(helper, Feature.MIXED_SLABS, true);
+				}
+
+				helper.assertValueEqual(space.IsPart(STAIR, Blocks.OAK_SLAB), isEnabled, "mixed slab while the rule is " + isEnabled);
+				space.AssertHeight(STAIR.above(), 0);
+			}
+		}
+
+		helper.succeed();
+	}
+
+	@GameTest(environment = "wellplaced-test:rules")
 	public void everySwitchStopsItsFunction(GameTestHelper helper) {
 		SwitchScene scene = new SwitchScene(helper);
 		for (Feature feature : Feature.values()) {

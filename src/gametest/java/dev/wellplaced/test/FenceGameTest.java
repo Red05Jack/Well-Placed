@@ -350,12 +350,92 @@ public class FenceGameTest {
 		space.Hold(Items.OAK_FENCE, 1);
 		space.ClickItem(POS, Blocks.CANDLE, Direction.SOUTH);
 		space.AssertCount(POS, 3, "candle, pot, and fence");
-		helper.setBlock(POS, Blocks.AIR);
+		space.Clear(POS);
 		helper.setBlock(POS, VerticalSlabs.FormOf(Blocks.OAK_SLAB).StateOf(Blocks.OAK_SLAB.defaultBlockState(), Direction.NORTH));
 		space.Hold(Items.OAK_FENCE, 1);
 		space.ClickAt(POS, Direction.SOUTH, new Vec3(0.5, 0.5, 0.5));
 		helper.assertValueEqual(RowsAt(helper, POS).size(), 1, "fences next to the slab");
 		AssertShift(helper, Blocks.OAK_FENCE.defaultBlockState(), RowsAt(helper, POS).getFirst().shift(), 0, SHIFT);
+		helper.succeed();
+	}
+
+	@GameTest
+	public void onlyTwoRowsFitInTheMiddleOfTheHalves(GameTestHelper helper) {
+		for (Block block : List.of(Blocks.OAK_FENCE, Blocks.COBBLESTONE_WALL, Blocks.GLASS_PANE)) {
+			for (double[] click : new double[][] {{0.05, 0.1}, {0.3, 0.9}, {0.6, 0.55}, {0.95, 0.95}}) {
+				helper.setBlock(POS.below(), Blocks.STONE);
+				SharedSpace space = new SharedSpace(helper);
+				space.Clear(POS);
+				helper.setBlock(POS, block);
+				for (int attempt = 0; attempt < 4; attempt++) {
+					space.Put(block.asItem(), POS.below(), Direction.UP, click[0], click[1]);
+				}
+
+				List<Part> rows = RowsAt(helper, POS);
+				helper.assertTrue(rows.size() <= 2, "Too many rows: " + rows);
+				rows.forEach(row -> helper.assertTrue(row.shift().getX() == 0 || row.shift().getZ() == 0, "Not in the middle of a half: " + row));
+			}
+
+			SharedSpace space = Row(helper, block);
+			ClickSide(space, block.asItem(), Direction.SOUTH, 0.5);
+			for (Direction side : List.of(Direction.NORTH, Direction.SOUTH)) {
+				space.Hold(block.asItem(), 1);
+				double edge = side == Direction.NORTH ? 0.0 : 1.0;
+				space.ClickAt(POS.below(), Direction.UP, new Vec3(0.5, 1.0, edge));
+				helper.assertValueEqual(RowsAt(helper, POS).size(), 2, "rows after a third " + block);
+			}
+		}
+
+		helper.succeed();
+	}
+
+	/** Shaders only know the main block, so a fence must not be hidden behind a plant. */
+	@GameTest
+	public void fencesComeBeforePlants(GameTestHelper helper) {
+		for (Item plant : List.of(Items.POPPY, Items.SHORT_GRASS, Items.OAK_SAPLING)) {
+			SharedSpace space = new SharedSpace(helper);
+			space.Clear(POS);
+			helper.setBlock(POS.below(), Blocks.GRASS_BLOCK);
+			int dropped = space.Dropped();
+			space.MustPut(plant, POS.below(), Direction.UP, 0.2, 0.2);
+			Block flower = Block.byItem(plant);
+			helper.assertBlockPresent(flower, POS);
+			space.MustPut(Items.OAK_FENCE, POS.below(), Direction.UP, 0.8, 0.8);
+			helper.assertBlockPresent(Blocks.OAK_FENCE, POS);
+			helper.assertTrue(space.IsPart(POS, flower), "The plant is gone");
+			helper.setBlock(POS.east(), Blocks.OAK_FENCE);
+			AssertLinked(helper, space.Main(POS), Direction.EAST);
+			helper.setBlock(POS.east(), Blocks.AIR);
+
+			space.Mine(POS, Blocks.OAK_FENCE);
+			helper.assertBlockPresent(flower, POS);
+			helper.assertValueEqual(space.Dropped() - dropped, 1, "items of the fence");
+			space.MustPut(Items.OAK_FENCE, POS.below(), Direction.UP, 0.8, 0.8);
+			space.Mine(POS, flower);
+			helper.assertBlockPresent(Blocks.OAK_FENCE, POS);
+			space.Mine(POS, Blocks.OAK_FENCE);
+			helper.assertBlockPresent(Blocks.AIR, POS);
+			helper.assertTrue(space.Cell(POS).IsEmpty(), "Data remains");
+		}
+
+		helper.succeed();
+	}
+
+	/** The tree needs the whole block space, so the fence drops instead of vanishing. */
+	@GameTest(maxTicks = 100)
+	public void treesNextToFencesLoseNothing(GameTestHelper helper) {
+		SharedSpace space = new SharedSpace(helper);
+		helper.setBlock(POS.below(), Blocks.GRASS_BLOCK);
+		space.MustPut(Items.OAK_SAPLING, POS.below(), Direction.UP, 0.2, 0.2);
+		space.MustPut(Items.OAK_FENCE, POS.below(), Direction.UP, 0.8, 0.8);
+		for (int attempt = 0; attempt < 200 && space.Items(POS).size() > 1; attempt++) {
+			space.Hold(Items.BONE_MEAL, 1);
+			space.ClickItem(POS, Blocks.OAK_SAPLING, Direction.UP);
+		}
+
+		helper.assertBlockPresent(Blocks.OAK_LOG, POS);
+		helper.assertTrue(space.Cell(POS).IsEmpty(), "Something is left in the trunk: " + space.Cell(POS).Main());
+		helper.assertItemEntityPresent(Items.OAK_FENCE, POS, 3.0);
 		helper.succeed();
 	}
 

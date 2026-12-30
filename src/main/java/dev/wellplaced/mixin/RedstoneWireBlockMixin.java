@@ -12,12 +12,12 @@ import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.Mixin;
 
-/** Lets redstone dust lie on stairs and connect over half steps. */
+/** Lets redstone dust lie on stairs and upright slabs and connect over half steps. */
 @Mixin(RedstoneWireBlock.class)
 abstract class RedstoneWireBlockMixin {
 	@ModifyReturnValue(method = "canSurviveOn", at = @At("RETURN"))
-	private boolean wellplaced$lieOnStairs(boolean original, BlockGetter level, BlockPos pos, BlockState state) {
-		return original || WireSteps.IsStair(state);
+	private boolean wellplaced$lieOnHalves(boolean original, BlockGetter level, BlockPos pos, BlockState state) {
+		return original || WireSteps.CarriesDust(state);
 	}
 
 	@ModifyReturnValue(

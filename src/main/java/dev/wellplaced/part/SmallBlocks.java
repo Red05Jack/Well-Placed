@@ -12,6 +12,7 @@ import net.minecraft.world.level.block.CrossCollisionBlock;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.DoublePlantBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
+import net.minecraft.world.level.block.GrowingPlantBlock;
 import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.RedstoneWallTorchBlock;
 import net.minecraft.world.level.block.RedstoneWireBlock;
@@ -52,6 +53,24 @@ public final class SmallBlocks {
 		}
 
 		return outline;
+	}
+
+	/** The original hitbox, turned by 90 degrees around the direction to the wall if necessary. */
+	public static VoxelShape Outline(BlockState state, boolean isTurned) {
+		VoxelShape outline = Outline(state);
+		if (!isTurned) {
+			return outline;
+		}
+
+		boolean isAlongX = Support(state).getAxis() == Direction.Axis.X;
+		VoxelShape turned = Shapes.empty();
+		for (AABB box : outline.toAabbs()) {
+			turned = Shapes.or(turned, Shapes.create(isAlongX
+				? new AABB(box.minX, box.minZ, 1.0 - box.maxY, box.maxX, box.maxZ, 1.0 - box.minY)
+				: new AABB(1.0 - box.maxY, box.minX, box.minZ, 1.0 - box.minY, box.maxX, box.maxZ)));
+		}
+
+		return turned;
 	}
 
 	/** Some plants move their hitbox together with their random offset, and others only move their picture. */
@@ -118,6 +137,19 @@ public final class SmallBlocks {
 	/** Fences and similar blocks that form rows. */
 	public static boolean IsRow(Block block) {
 		return block instanceof CrossCollisionBlock || block instanceof WallBlock || block instanceof FenceGateBlock;
+	}
+
+	/**
+	 * Decides which block of a shared space is the main block, because other mods and shaders only see that one. Fences come first, and
+	 * plants come last, so nothing else waves in the wind like a plant.
+	 */
+	public static int Priority(BlockState state) {
+		Block block = state.getBlock();
+		if (IsRow(block)) {
+			return 2;
+		}
+
+		return block instanceof VegetationBlock || block instanceof GrowingPlantBlock || state.hasOffsetFunction() ? 0 : 1;
 	}
 
 	/** Measures the block. The result never changes, so it is only done once per state. */

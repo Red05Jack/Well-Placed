@@ -69,11 +69,11 @@ public final class PartSlots {
 	public static boolean CanKeep(Level level, BlockPos pos, BlockState main, Part part) {
 		Part row = Rows.MainAs(level, pos, main);
 		if (row != null) {
-			return Surface.Of(part).layer() == 0 && (part.octants() & row.octants()) == 0;
+			return Stacks.IsAtBorder(level, pos, part) && (part.octants() & row.octants()) == 0;
 		}
 
 		if (!CarriesParts(level, pos, main)) {
-			return SmallBlocks.CanShare(main) && Surface.Of(part).layer() == 0;
+			return SmallBlocks.CanShare(main) && Stacks.IsAtBorder(level, pos, part);
 		}
 
 		Surface surface = Surface.Of(part);
@@ -103,7 +103,7 @@ public final class PartSlots {
 		}
 
 		Part row = isHalf || item != null ? null : RowTargets.RowAt(level, hit);
-		if (row != null && RowShape.IsMoved(row.shift()) && hit.getDirection().getAxis().isVertical()) {
+		if (row != null && (RowShape.IsMoved(row.shift()) || Math.abs(row.shift().getY()) == Seat.HALF) && hit.getDirection().getAxis().isVertical()) {
 			return TargetsOnRow(level, hit, row);
 		}
 
@@ -154,11 +154,11 @@ public final class PartSlots {
 		return SmallBlocks.CanShare(main) || SmallBlocks.IsRow(main.getBlock()) ? protruding : Shapes.or(Spaces.Main(level, pos), protruding);
 	}
 
-	/** Blocks on a fence that is not in the middle stand exactly on its post. */
+	/** Blocks on a fence that is not at its normal position stand exactly on its post. */
 	private static List<PlaceTarget> TargetsOnRow(Level level, BlockHitResult hit, Part row) {
 		Direction face = hit.getDirection();
 		BlockPos next = hit.getBlockPos().relative(face);
-		boolean isFree = row.Reaches(face) && (IsOpen(PartStorage.MainBlock(level, next)) || CanHoldParts(level, next, PartStorage.MainBlock(level, next)));
+		boolean isFree = row.EndsAt(face) && (IsOpen(PartStorage.MainBlock(level, next)) || CanHoldParts(level, next, PartStorage.MainBlock(level, next)));
 		Vec3 point = LocalPoint(hit, SURFACE_NUDGE).subtract(face.getUnitVec3());
 		return isFree ? List.of(PlaceTarget.On(next, face.getOpposite(), point, BlockingShape(level, next), row)) : List.of();
 	}
@@ -169,7 +169,7 @@ public final class PartSlots {
 		Direction face = hit.getDirection();
 		Vec3 point = LocalPoint(hit, SURFACE_NUDGE);
 		List<PlaceTarget> beside = TargetsIn(level, pos, Surface.Of(item), point);
-		boolean isEnd = item.Reaches(face) && item.state().isFaceSturdy(EmptyBlockGetter.INSTANCE, BlockPos.ZERO, face, SupportType.CENTER);
+		boolean isEnd = item.EndsAt(face) && item.state().isFaceSturdy(EmptyBlockGetter.INSTANCE, BlockPos.ZERO, face, SupportType.CENTER);
 		if (!isEnd) {
 			return beside;
 		}

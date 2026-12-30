@@ -40,7 +40,7 @@ public final class Stacks {
 			BlockState main = PartStorage.MainBlock(level, pos);
 			int carrying = new Surface(part.support(), 0).QuadrantsOf(Octants.Filled(PartSlots.BlockingShape(level, pos)));
 			if ((Surface.Of(part).QuadrantsOf(part.octants()) & ~carrying) != 0) {
-				return Blocks.AIR.defaultBlockState();
+				return CarrierBelow(level, pos, part);
 			}
 
 			return Block.isShapeFullBlock(SmallBlocks.Outline(main)) ? main : Blocks.STONE.defaultBlockState();
@@ -49,7 +49,10 @@ public final class Stacks {
 		BlockPos supportPos = pos.relative(part.support());
 		List<Part> rows = Rows.At(level, supportPos);
 		if (!rows.isEmpty() && !PartStorage.Cell(level, supportPos).IsEmpty()) {
-			return Carrier(Stream.concat(rows.stream(), PartStorage.Items(level, supportPos).stream()).distinct(), part);
+			BlockState carrier = CarrierBelow(level, pos, part);
+			if (!carrier.isAir() || !PartSlots.IsHalf(PartStorage.MainBlock(level, supportPos))) {
+				return carrier;
+			}
 		}
 
 		if (!SmallBlocks.CanShare(PartStorage.MainBlock(level, supportPos))) {
@@ -61,13 +64,20 @@ public final class Stacks {
 			return null;
 		}
 
-		return Carrier(PartStorage.Items(level, supportPos).stream(), part);
+		return CarrierBelow(level, pos, part);
 	}
 
-	/** Returns the block that is exactly in line with the part, or air. */
-	private static BlockState Carrier(Stream<Part> carriers, Part part) {
+	/** Whether the part stands at the border of its block space, or on a block that reaches out of the next one. */
+	public static boolean IsAtBorder(Level level, BlockPos pos, Part part) {
+		return Surface.Of(part).layer() == 0 || !CarrierBelow(level, pos, part).isAir();
+	}
+
+	/** Returns the fence or small block in the next block space that is exactly in line with the part, or air. */
+	private static BlockState CarrierBelow(Level level, BlockPos pos, Part part) {
+		BlockPos supportPos = pos.relative(part.support());
 		Direction face = part.support().getOpposite();
-		return carriers.filter(carrier -> carrier.Reaches(face) && carrier.IsAlignedWith(part.shift(), face.getAxis()))
+		return Stream.concat(Rows.At(level, supportPos).stream(), PartStorage.Items(level, supportPos).stream())
+			.filter(carrier -> carrier.EndsAt(face) && carrier.shift().equals(part.shift()))
 			.findFirst().map(Part::state).orElse(Blocks.AIR.defaultBlockState());
 	}
 
@@ -119,7 +129,7 @@ public final class Stacks {
 			}
 
 			for (Direction direction : Direction.values()) {
-				if (step.move().from().Reaches(direction) && !FollowInto(level, step, direction, changes, steps)) {
+				if (step.move().from().EndsAt(direction) && !FollowInto(level, step, direction, changes, steps)) {
 					return null;
 				}
 			}
@@ -140,7 +150,7 @@ public final class Stacks {
 
 		for (Part item : items) {
 			boolean isAttached = item.support() == direction.getOpposite() || item.Spans(direction.getAxis());
-			if (isAttached && item.IsAlignedWith(step.move().from().shift(), direction.getAxis())) {
+			if (isAttached && item.shift().equals(step.move().from().shift())) {
 				boolean isMain = item == main;
 				PartCell others = cell.Filter(part -> part != item);
 				Part row = Rows.Main(level, next);

@@ -51,6 +51,11 @@ public final class RowShape {
 		return shift.getX() != 0 || shift.getZ() != 0;
 	}
 
+	/** Whether a fence with this shift is in the middle of one half of the block space. */
+	static boolean IsInHalf(Vec3i shift) {
+		return Math.abs(shift.getX()) + Math.abs(shift.getZ()) == SHIFT && (shift.getX() == 0 || shift.getZ() == 0);
+	}
+
 	/** Whether the fence has an arm in the horizontal direction. A gate reaches to both sides. */
 	public static boolean IsConnected(BlockState state, Direction direction) {
 		if (state.getBlock() instanceof FenceGateBlock) {

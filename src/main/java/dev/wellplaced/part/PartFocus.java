@@ -97,7 +97,12 @@ public final class PartFocus {
 
 	/** Runs the action while the target looks like an empty block space. The first block that is set there becomes a new part. */
 	public static <T> T Place(Level level, PlaceTarget target, Supplier<T> action) {
-		return Swap(level, new PartFocus(level, target.pos(), target, null, Blocks.AIR.defaultBlockState(), false), action);
+		T result = Swap(level, new PartFocus(level, target.pos(), target, null, Blocks.AIR.defaultBlockState(), false), action);
+		if (level instanceof ServerLevel serverLevel) {
+			MainBlockEvents.SortByPriority(serverLevel, target.pos());
+		}
+
+		return result;
 	}
 
 	/** Runs the action while the level shows another state at the position. It cannot be changed. */
@@ -249,7 +254,7 @@ public final class PartFocus {
 
 	/** Removes the part and lets the new block take the whole block space. */
 	private boolean Detach(BlockState newState, @Block.UpdateFlags int flags, int limit) {
-		if (!this.m_isDetached && this.m_level instanceof ServerLevel && SmallBlocks.CanShare(this.MainState())) {
+		if (!this.m_isDetached && this.m_level instanceof ServerLevel && SmallBlocks.Slots(this.MainState()) > 0) {
 			Block.dropResources(this.MainState(), this.m_level, this.m_pos);
 		}
 

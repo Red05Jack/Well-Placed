@@ -9,6 +9,7 @@ import dev.wellplaced.client.PartTarget;
 import dev.wellplaced.part.Part;
 import dev.wellplaced.part.PartSlots;
 import dev.wellplaced.part.PartStorage;
+import dev.wellplaced.part.SmallBlocks;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.extract.LevelExtractor;
@@ -46,6 +47,10 @@ abstract class LevelExtractorMixin {
 
 		BlockBreakingRenderState state = original.call(pos, part.state(), progress);
 		state.setData(CrackOffset.KEY, part.Offset().subtract(part.state().getOffset(pos)));
+		if (part.IsTurned()) {
+			state.setData(CrackOffset.TURN_AXIS, SmallBlocks.Support(part.state()).getAxis());
+		}
+
 		return state;
 	}
 }

@@ -21,9 +21,13 @@ import net.minecraft.world.phys.Vec3;
  * @param octants the octants that are reserved for the part, or 0 for a main block that has no fixed place yet
  * @param support the direction to the surface that carries the part
  * @param shift the distance from the normal position of the block in sixteenths of a block
- * @param bends the horizontal directions in which a fence bends to a neighbor in the middle, as a mask of {@link RowShape#Bit}
+ * @param bends the horizontal directions in which a fence bends to a neighbor in the middle, as a mask of {@link RowShape#Bit}, or
+ *     {@link #TURNED} for a lever that lies across a wall
  */
 public record Part(int octants, Direction support, Vec3i shift, BlockState state, int bends) {
+	/** Marks a lever on a wall that is turned by 90 degrees, which no state of the game can express. */
+	public static final int TURNED = 1;
+
 	private static final double TOLERANCE = 1.0E-6;
 
 	public static final Codec<Part> CODEC = RecordCodecBuilder.create(instance -> instance.group(
@@ -63,6 +67,11 @@ public record Part(int octants, Direction support, Vec3i shift, BlockState state
 		return SmallBlocks.IsRow(this.state.getBlock());
 	}
 
+	/** Whether the block is turned by 90 degrees around the direction to its support. */
+	public boolean IsTurned() {
+		return !this.IsRow() && this.bends == TURNED;
+	}
+
 	/** Returns the distance from the normal position in blocks. */
 	public Vec3 Offset() {
 		return Vec3.atLowerCornerOf(this.shift).scale(1.0 / 16.0);
@@ -70,7 +79,7 @@ public record Part(int octants, Direction support, Vec3i shift, BlockState state
 
 	/** The original hitbox at the position of the part. */
 	public VoxelShape Outline() {
-		return this.IsRow() ? RowShape.Outline(this) : SmallBlocks.Outline(this.state).move(this.Offset());
+		return this.IsRow() ? RowShape.Outline(this) : SmallBlocks.Outline(this.state, this.IsTurned()).move(this.Offset());
 	}
 
 	/** The original collision at the position of the part. */
@@ -89,6 +98,14 @@ public record Part(int octants, Direction support, Vec3i shift, BlockState state
 		return direction.getAxisDirection() == Direction.AxisDirection.POSITIVE
 			? bounds.max(direction.getAxis()) >= 1.0 - TOLERANCE
 			: bounds.min(direction.getAxis()) <= TOLERANCE;
+	}
+
+	/**
+	 * Whether another block can continue the block in the direction. Unlike the border of the block space, the end of a block moves with it,
+	 * for example half a block up on a slab.
+	 */
+	public boolean EndsAt(Direction direction) {
+		return this.WithShift(this.shift.relative(direction.getAxis(), -this.shift.get(direction.getAxis()))).Reaches(direction);
 	}
 
 	/** Whether the hitbox reaches from one border of the block space to the other one. */

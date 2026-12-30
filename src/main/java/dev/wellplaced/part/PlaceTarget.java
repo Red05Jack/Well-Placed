@@ -33,10 +33,14 @@ public record PlaceTarget(BlockPos pos, Surface surface, Vec3 click, int blocked
 		return new PlaceTarget(this.pos, this.surface, this.click, this.blocked | octants, this.carrying, this.stack, this.side);
 	}
 
-	/** Returns the target that takes over the exact place of the carrying block. */
+	/**
+	 * Returns the target that takes over the exact place of the carrying block. On a slab, the carrying block ends in the middle of the next
+	 * block space, so the new one starts there.
+	 */
 	public static PlaceTarget On(BlockPos pos, Direction support, Vec3 click, VoxelShape main, Part carrier) {
 		int quadrants = new Surface(support, 1).QuadrantsOf(carrier.octants());
-		return new PlaceTarget(pos, new Surface(support, 0), click, Octants.Touched(main), 0, new Stack(quadrants, carrier.shift()), null);
+		int distance = carrier.shift().get(support.getAxis()) * -support.getAxisDirection().getStep();
+		return new PlaceTarget(pos, new Surface(support, distance == Seat.HALF ? 1 : 0), click, Octants.Touched(main), 0, new Stack(quadrants, carrier.shift()), null);
 	}
 
 	/**

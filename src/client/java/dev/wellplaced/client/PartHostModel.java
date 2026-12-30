@@ -106,6 +106,10 @@ final class PartHostModel extends WrapperBlockStateModel {
 				return false;
 			}
 
+			if (placement.isTurned()) {
+				Turn(quad, SmallBlocks.Support(state).getAxis());
+			}
+
 			quad.translate((float) offset.x, (float) offset.y, (float) offset.z);
 			if (placement.openSides().contains(quad.cullFace())) {
 				quad.cullFace(null);
@@ -131,6 +135,26 @@ final class PartHostModel extends WrapperBlockStateModel {
 		} finally {
 			canvas.emitter().popTransform();
 		}
+	}
+
+	/** Turns the quad by 90 degrees around the middle of the block, in the same way as the hitbox. */
+	private static void Turn(MutableQuadView quad, Direction.Axis axis) {
+		boolean isAlongX = axis == Direction.Axis.X;
+		for (int vertex = 0; vertex < VERTICES; vertex++) {
+			float x = quad.x(vertex);
+			float y = quad.y(vertex);
+			float z = quad.z(vertex);
+			quad.pos(vertex, isAlongX ? x : 1.0F - y, isAlongX ? z : x, isAlongX ? 1.0F - y : z);
+			if (quad.hasNormal(vertex)) {
+				float normalX = quad.normalX(vertex);
+				float normalY = quad.normalY(vertex);
+				float normalZ = quad.normalZ(vertex);
+				quad.normal(vertex, isAlongX ? normalX : -normalY, isAlongX ? normalZ : normalX, isAlongX ? -normalY : normalZ);
+			}
+		}
+
+		quad.cullFace(null);
+		quad.nominalFace(null);
 	}
 
 	/** Colors the quad like its own block, because the renderer would use the colors of the main block. */
@@ -174,7 +198,8 @@ final class PartHostModel extends WrapperBlockStateModel {
 		} else if (isMovedRow) {
 			EmitRow(level, main.WithState(state), false, canvas);
 		} else {
-			EmitAt(this.wrapped, new Placement(state, main == null ? Vec3.ZERO : main.Offset().subtract(randomOffset), openSides), false, canvas);
+			Vec3 offset = main == null ? Vec3.ZERO : main.Offset().subtract(randomOffset);
+			EmitAt(this.wrapped, new Placement(state, offset, openSides, main != null && main.IsTurned()), false, canvas);
 		}
 
 		for (Part part : PartStorage.Cell(level, pos).Parts()) {
@@ -184,7 +209,7 @@ final class PartHostModel extends WrapperBlockStateModel {
 			}
 
 			BlockStateModel model = Minecraft.getInstance().getModelManager().getBlockStateModelSet().get(part.state());
-			EmitAt(model, new Placement(part.state(), part.Offset().subtract(randomOffset), ALL_SIDES), true, canvas);
+			EmitAt(model, new Placement(part.state(), part.Offset().subtract(randomOffset), ALL_SIDES, part.IsTurned()), true, canvas);
 		}
 	}
 
@@ -193,7 +218,7 @@ final class PartHostModel extends WrapperBlockStateModel {
 		BlockStateModelSet models = Minecraft.getInstance().getModelManager().getBlockStateModelSet();
 		Vec3 height = new Vec3(0.0, row.Offset().y(), 0.0);
 		Set<Direction> hiddenSides = RowDrawing.HiddenSides(level, canvas.pos(), row);
-		EmitAt(models.get(row.state()), new Placement(row.state(), height, ALL_SIDES, row, hiddenSides), isPart, canvas);
+		EmitAt(models.get(row.state()), new Placement(row.state(), height, ALL_SIDES, row, hiddenSides, false), isPart, canvas);
 		for (Direction direction : Direction.Plane.HORIZONTAL) {
 			if ((row.bends() & RowShape.Bit(direction)) != 0) {
 				RowShape.Bend bend = RowShape.BendAt(row, direction);
@@ -252,11 +277,19 @@ final class PartHostModel extends WrapperBlockStateModel {
 	 * @param openSides the sides on which its neighbors do not hide it
 	 * @param row the fence whose arms have to be adjusted, or null
 	 * @param hiddenSides the sides of the fence that are never visible
+	 * @param isTurned whether the block is turned by 90 degrees around the direction to its support
 	 */
-	private record Placement(BlockState state, Vec3 offset, Set<Direction> openSides, @Nullable Part row, Set<Direction> hiddenSides) {
+	private record Placement(
+		BlockState state, Vec3 offset, Set<Direction> openSides, @Nullable Part row, Set<Direction> hiddenSides, boolean isTurned
+	) {
 		/** Creates the place of a block that is no fence. */
 		private Placement(BlockState state, Vec3 offset, Set<Direction> openSides) {
-			this(state, offset, openSides, null, Set.of());
+			this(state, offset, openSides, false);
+		}
+
+		/** Creates the place of a block that is no fence but may be turned. */
+		private Placement(BlockState state, Vec3 offset, Set<Direction> openSides, boolean isTurned) {
+			this(state, offset, openSides, null, Set.of(), isTurned);
 		}
 	}
 }

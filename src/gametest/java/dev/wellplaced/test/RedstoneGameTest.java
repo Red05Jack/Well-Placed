@@ -1,5 +1,7 @@
 package dev.wellplaced.test;
 
+import dev.wellplaced.slab.VerticalSlabs;
+import java.util.List;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -15,6 +17,7 @@ import net.minecraft.world.level.block.state.properties.RedstoneSide;
 import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.level.redstone.ExperimentalRedstoneWireEvaluator;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 /** Tests redstone dust on slabs and stairs. */
 public class RedstoneGameTest {
@@ -31,6 +34,45 @@ public class RedstoneGameTest {
 		AssertBothWays(helper);
 		helper.assertBlockProperty(STEP.west(), RedstoneWireBlock.EAST, RedstoneSide.UP);
 		helper.assertBlockProperty(STEP.east(), RedstoneWireBlock.WEST, RedstoneSide.UP);
+		helper.succeed();
+	}
+
+	@GameTest
+	public void uprightSlabsLeadBothWaysWhereTheyTouch(GameTestHelper helper) {
+		for (Direction facing : List.of(Direction.NORTH, Direction.SOUTH)) {
+			Row(helper, Upright(facing));
+			AssertBothWays(helper);
+			AABB dust = Outline(helper, STEP.above());
+			boolean isNorth = facing == Direction.NORTH;
+			helper.assertTrue(isNorth ? dust.maxZ <= 0.5 : dust.minZ >= 0.5, "The dust lies next to the slab: " + dust);
+			helper.setBlock(STEP, Blocks.AIR);
+			helper.assertBlockPresent(Blocks.AIR, STEP.above());
+		}
+
+		helper.succeed();
+	}
+
+	@GameTest
+	public void uprightSlabsOnlyLeadUpOnTheOpenSide(GameTestHelper helper) {
+		Row(helper, Upright(Direction.WEST));
+		helper.setBlock(EAST_SOURCE, Blocks.REDSTONE_BLOCK);
+		AssertPower(helper, STEP.above(), 13);
+		AssertPower(helper, STEP.west(), 12);
+		helper.setBlock(EAST_SOURCE, Blocks.AIR);
+		helper.setBlock(WEST_SOURCE, Blocks.REDSTONE_BLOCK);
+		AssertPower(helper, STEP.above(), 13);
+		AssertPower(helper, STEP.east(), 0);
+		helper.succeed();
+	}
+
+	@GameTest
+	public void twoUprightSlabsCarryNormalDust(GameTestHelper helper) {
+		SharedSpace space = Row(helper, Upright(Direction.NORTH));
+		space.Hold(Items.BIRCH_SLAB, 1);
+		helper.assertTrue(space.ClickAt(STEP, Direction.SOUTH, new Vec3(0.5, 0.5, 0.5)).consumesAction(), "The second slab was rejected");
+		AABB dust = Outline(helper, STEP.above());
+		helper.assertTrue(dust.minZ < 0.5 && dust.maxZ > 0.5, "The dust still lies on one half: " + dust);
+		AssertBothWays(helper);
 		helper.succeed();
 	}
 
@@ -143,6 +185,10 @@ public class RedstoneGameTest {
 		AssertPower(helper, STEP.above(), 13);
 		AssertPower(helper, STEP.west(2), 11);
 		helper.succeed();
+	}
+
+	private static BlockState Upright(Direction facing) {
+		return VerticalSlabs.FormOf(Blocks.OAK_SLAB).StateOf(Blocks.OAK_SLAB.defaultBlockState(), facing);
 	}
 
 	private static AABB Outline(GameTestHelper helper, BlockPos pos) {

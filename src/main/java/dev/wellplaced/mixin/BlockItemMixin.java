@@ -20,6 +20,7 @@ import dev.wellplaced.slab.VerticalSlabBlock;
 import dev.wellplaced.slab.VerticalSlabs;
 import java.util.List;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Vec3i;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.context.BlockPlaceContext;
@@ -129,15 +130,23 @@ abstract class BlockItemMixin {
 			return original.call(context);
 		}
 
-		int height = Seat.Find(level, pos, state, context.getClickedFace(), context.replacingClickedOnBlock());
-		boolean isDustOnStep = state.is(Blocks.REDSTONE_WIRE) && (height != 0 || WireSteps.IsStair(PartStorage.MainBlock(level, pos.below())));
+		int seated = Seat.Find(level, pos, state, context.getClickedFace(), context.replacingClickedOnBlock());
+		Vec3i lifted = seated == 0
+			? Seat.OnItem(level, pos, this.block, context.getClickedFace(), context.getClickLocation())
+			: Vec3i.ZERO;
+		int height = seated + lifted.getY();
+		boolean isDustOnStep = state.is(Blocks.REDSTONE_WIRE) && (height != 0 || WireSteps.CarriesDust(PartStorage.MainBlock(level, pos.below())));
 		if (isDustOnStep && !Rules.Of(level).IsEnabled(Feature.HALF_STEP_REDSTONE)) {
 			return InteractionResult.FAIL;
 		}
 
-		VoxelShape shape = SmallBlocks.Outline(state).move(0.0, height / 16.0, 0.0);
+		VoxelShape shape = SmallBlocks.Outline(state).move(lifted.getX() / 16.0, height / 16.0, lifted.getZ() / 16.0);
 		if (Shapes.joinIsNotEmpty(shape, Spaces.Protruding(level, pos, false), BooleanOp.AND)) {
 			return InteractionResult.FAIL;
+		}
+
+		if (!lifted.equals(Vec3i.ZERO)) {
+			return Seat.Use(level, pos, this.block, lifted, context.getClickedFace().getOpposite(), () -> original.call(context));
 		}
 
 		return height == 0 ? original.call(context) : Seat.Use(level, pos, this.block, height, () -> original.call(context));

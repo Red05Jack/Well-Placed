@@ -188,8 +188,7 @@ public class BehaviorGameTest {
 		}
 
 		space.AssertCount(TOP, 2, "blocks");
-		helper.assertBlockPresent(Blocks.OAK_SAPLING, TOP);
-		helper.assertTrue(helper.getBlockState(TOP).getValue(SaplingBlock.STAGE) == 1, "The bone meal had no effect");
+		helper.assertTrue(space.State(TOP, Blocks.OAK_SAPLING).getValue(SaplingBlock.STAGE) == 1, "The bone meal had no effect");
 		helper.succeed();
 	}
 
