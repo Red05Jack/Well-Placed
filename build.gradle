@@ -1,0 +1,72 @@
+plugins {
+	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+
+version = "${mod_version}+${minecraft_version}"
+group = 'dev.wellplaced'
+
+loom {
+	splitEnvironmentSourceSets()
+
+	mods {
+		wellplaced {
+			sourceSet sourceSets.main
+			sourceSet sourceSets.client
+		}
+	}
+}
+
+repositories {
+	exclusiveContent {
+		forRepository { maven { url = 'https://maven.terraformersmc.com/releases' } }
+		filter { includeGroup 'com.terraformersmc' }
+	}
+}
+
+fabricApi {
+	configureTests {
+		createSourceSet = true
+		modId = 'wellplaced-test'
+		enableGameTests = true
+		enableClientGameTests = true
+		eula = true
+	}
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:${minecraft_version}"
+	implementation "net.fabricmc:fabric-loader:${loader_version}"
+	implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+	compileOnly "com.terraformersmc:modmenu:${modmenu_version}"
+}
+
+processResources {
+	def modVersion = project.version
+	inputs.property 'version', modVersion
+	filesMatching('fabric.mod.json') {
+		expand version: modVersion
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	options.release = 25
+	options.encoding = 'UTF-8'
+}
+
+// The mod only shows textures of the game and of other mods.
+tasks.register('checkNoTextures') {
+	def jarFile = tasks.named('jar').flatMap { it.archiveFile }
+	inputs.file(jarFile)
+	doLast {
+		new java.util.zip.ZipFile(jarFile.get().asFile).withCloseable { zip ->
+			def images = zip.entries().toList()*.name.findAll { it.toLowerCase(Locale.ROOT).endsWith('.png') }
+			if (!images.isEmpty()) {
+				throw new GradleException("The JAR contains images: ${images}")
+			}
+		}
+	}
+}
+
+tasks.named('assemble') {
+	dependsOn 'checkNoTextures'
+}

@@ -1,0 +1,52 @@
+# Gradle and build output
+.gradle/
+build/
+bin/
+out/
+*.class
+*.log
+hs_err_pid*
+replay_pid*
+
+# Game folders, test worlds, and screenshots of tests
+run/
+runs/
+logs/
+crash-reports/
+screenshots/
+bilder*/
+
+# Foreign mods
+libs/
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+
+# AI tools and internal notes
+.claude/
+.claude.json
+.mcp.json
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+PLAN.md
+docs/superpowers/
+.superpowers/
+.cursor/
+.aider*
+
+# Editors and operating systems
+.idea/
+*.iml
+.vscode/
+.vs/
+.settings/
+.project
+.classpath
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Local settings and secrets
+.env
+.env.*
+local.properties

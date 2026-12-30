@@ -1,0 +1,18 @@
+{
+	"required": true,
+	"package": "dev.wellplaced.client.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"BlockColorsMixin",
+		"BlockEntityRenderDispatcherMixin",
+		"ClientLevelMixin",
+		"LevelExtractorMixin",
+		"LevelRendererMixin",
+		"MinecraftMixin",
+		"MultiPlayerGameModeMixin",
+		"PistonHeadRendererMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

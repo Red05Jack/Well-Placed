@@ -1,0 +1,15 @@
+{
+	"schemaVersion": 1,
+	"id": "wellplaced-test",
+	"version": "1.0.0",
+	"name": "Well Placed Tests",
+	"environment": "*",
+	"entrypoints": {
+		"fabric-gametest": ["dev.wellplaced.test.PartGameTest", "dev.wellplaced.test.SlotGameTest", "dev.wellplaced.test.DataGameTest", "dev.wellplaced.test.RuleGameTest", "dev.wellplaced.test.SmallBlockGameTest", "dev.wellplaced.test.BehaviorGameTest", "dev.wellplaced.test.SlabGameTest", "dev.wellplaced.test.SlabWorldGameTest", "dev.wellplaced.test.VerticalSlabGameTest", "dev.wellplaced.test.RedstoneGameTest", "dev.wellplaced.test.FenceGameTest", "dev.wellplaced.test.AllModsGameTest", "dev.wellplaced.test.TownyGameTest"],
+		"client": ["dev.wellplaced.test.ForeignModelWrapper"],
+		"fabric-client-gametest": ["dev.wellplaced.test.ResourcePackClientTest", "dev.wellplaced.test.PartClientTest", "dev.wellplaced.test.SmallBlockClientTest", "dev.wellplaced.test.SlabClientTest", "dev.wellplaced.test.VerticalSlabClientTest", "dev.wellplaced.test.RedstoneClientTest", "dev.wellplaced.test.FenceClientTest", "dev.wellplaced.test.SettingsClientTest"]
+	},
+	"depends": {
+		"wellplaced": "*"
+	}
+}

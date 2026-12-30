@@ -1,0 +1,44 @@
+{
+	"schemaVersion": 1,
+	"id": "wellplaced",
+	"version": "${version}",
+	"name": "Well Placed",
+	"description": "Small blocks share one block space, everything sits on slabs and stairs without a gap, and every slab can stand upright.",
+	"authors": ["Red05Jack"],
+	"license": "CC-BY-NC-4.0",
+	"environment": "*",
+	"entrypoints": {
+		"main": ["dev.wellplaced.WellPlaced"],
+		"client": ["dev.wellplaced.client.WellPlacedClient"],
+		"modmenu": ["dev.wellplaced.client.ModMenuEntry"]
+	},
+	"mixins": [
+		"wellplaced.mixins.json",
+		{
+			"config": "wellplaced.client.mixins.json",
+			"environment": "client"
+		}
+	],
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "26.4.1",
+		"java": ">=25",
+		"fabric-api": "*"
+	},
+	"suggests": {
+		"modmenu": "*"
+	},
+	"custom": {
+		"modmenu": {
+			"links": {
+				"wellplaced.link.relatively_placed": "https://modrinth.com/mod/olafs-relatively-placed-blocks",
+				"wellplaced.link.slabbed": "https://modrinth.com/mod/slabbed"
+			}
+		}
+	},
+	"breaks": {
+		"slabbed": "*",
+		"verticalslabs": "*",
+		"relativeblocks": "*"
+	}
+}
